@@ -17,6 +17,33 @@ defmodule HrafnsynWeb.Plugs.ProxySSLTest do
     :ok
   end
 
+  test "production runtime defaults redirect HTTP at the endpoint" do
+    host = "tracks.example.com"
+    variables = ["HRAFNSYN_FORCE_SSL", "PHX_HOST", "SECRET_KEY_BASE"]
+    original = Enum.map(variables, &{&1, System.get_env(&1)})
+
+    runtime_config =
+      try do
+        System.delete_env("HRAFNSYN_FORCE_SSL")
+        System.put_env("PHX_HOST", host)
+        System.put_env("SECRET_KEY_BASE", String.duplicate("test", 16))
+        Config.Reader.read!("config/runtime.exs", env: :prod)
+      after
+        Enum.each(original, fn
+          {name, nil} -> System.delete_env(name)
+          {name, value} -> System.put_env(name, value)
+        end)
+      end
+
+    configure_endpoint(runtime_config[:hrafnsyn][Endpoint])
+
+    conn = Endpoint.call(conn(:get, "http://#{host}/users/log-in"), [])
+
+    assert conn.halted
+    assert conn.status == 301
+    assert get_resp_header(conn, "location") == ["https://#{host}/users/log-in"]
+  end
+
   test "rewrites forwarded scheme, host, and port for trusted proxies and marks cookies secure" do
     configure_endpoint(
       proxy_headers: [

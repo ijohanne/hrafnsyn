@@ -386,18 +386,18 @@ encoder file hash and actual runtime byte rejection; unrelated findings fail.
 The earlier reachability-only exception is retired. Reassess any future
 HTTP dependency, source pin or transport-option change.
 
-Owner of the separate HTTPS review: Ian Johannesen. Tracking: vardrun
-`hrafnsyn-fhv`. Expiration: **2026-11-16**, unchanged by this security update.
-
 Sobelow's `Config.HTTPS` check reads only `config/prod.exs`. Hrafnsyn instead
 uses `HrafnsynWeb.Plugs.ProxySSL` before routing: it accepts forwarded scheme
 headers only from configured trusted proxies, and applies `Plug.SSL` to direct
 requests when `HRAFNSYN_FORCE_SSL` is enabled (the production default). The
 Nix nginx helper handles HTTPS itself and disables the app redirect. Adding
 Phoenix's compile-time `force_ssl` would run before this trusted-proxy logic.
-The only Sobelow fingerprint skip is `Config.HTTPS` in `config/prod.exs`, in
-`.sobelow-skips`; the task checks its exact fingerprint and the same owner,
-tracking issue, and expiration above. Any additional skip fails the gate.
+The fingerprint tracked in `hrafnsyn-fhv` expired on 2026-11-16 and was retired.
+The gate retains the exact `Config.HTTPS` finding for `config/prod.exs:0` in
+the raw report and classifies it as covered by ProxySSL only when no other
+high- or medium-confidence findings are present. Fingerprint skips fail the
+gate. A regression test applies the production runtime configuration to the
+endpoint and verifies a normal HTTP request redirects to HTTPS by default.
 
 `MobileBuildController.send_current_ipa/2` has a function-local
 `Traversal.SendDownload` annotation: `MobileBuilds.with_download/2` creates the

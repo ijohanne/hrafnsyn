@@ -7,6 +7,7 @@ defmodule Hrafnsyn.GRPC.AuthServerTest do
   alias Hrafnsyn.Accounts
   alias Hrafnsyn.Accounts.ApiSession
   alias Hrafnsyn.V1.AuthService.Stub, as: AuthStub
+  alias Hrafnsyn.V1.TrackingIngress.Stub, as: IngressStub
   alias Hrafnsyn.V1.TrackingService.Stub, as: TrackingStub
 
   @permission_denied GRPC.Status.permission_denied()
@@ -84,6 +85,47 @@ defmodule Hrafnsyn.GRPC.AuthServerTest do
                )
 
       assert is_rpc_error(error, @unauthenticated)
+    end
+
+    test "an authenticated admin receives ingress replies while the stream stays open" do
+      admin = admin_user_fixture()
+      put_public_readonly(false)
+      channel = grpc_channel!()
+
+      assert {:ok, login} =
+               AuthStub.login(channel, %Hrafnsyn.V1.LoginRequest{
+                 username: admin.username,
+                 password: valid_user_password()
+               })
+
+      metadata = auth_metadata(login.access_token)
+      hello = %Hrafnsyn.V1.ClientHello{client_name: "test", requested_source_ids: ["local"]}
+      request = %Hrafnsyn.V1.StreamObservationsRequest{message: {:hello, hello}}
+
+      stream =
+        channel
+        |> IngressStub.stream_observations(metadata: metadata)
+        |> GRPC.Stub.send_request(request)
+
+      assert {:ok, replies} = GRPC.Stub.recv(stream, timeout: 5_000)
+
+      assert [{:ok, %Hrafnsyn.V1.StreamObservationsResponse{message: {:accepted, accepted}}}] =
+               Enum.take(replies, 1)
+
+      assert accepted.active_source_ids == ["local"]
+
+      assert {:error, error} = stream |> GRPC.Stub.cancel() |> GRPC.Stub.recv()
+      assert is_rpc_error(error, GRPC.Status.cancelled())
+
+      finished =
+        channel
+        |> IngressStub.stream_observations(metadata: metadata)
+        |> GRPC.Stub.send_request(request, end_stream: true)
+
+      assert {:ok, replies} = GRPC.Stub.recv(finished, timeout: 5_000)
+
+      assert [{:ok, %Hrafnsyn.V1.StreamObservationsResponse{message: {:accepted, ^accepted}}}] =
+               Enum.to_list(replies)
     end
 
     test "allows anonymous access in auth-optional mode even with an invalid bearer token" do

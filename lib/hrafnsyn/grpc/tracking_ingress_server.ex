@@ -9,8 +9,9 @@ defmodule Hrafnsyn.GRPC.TrackingIngressServer do
   def stream_observations(requests, stream) do
     requests
     |> Stream.flat_map(&handle_message/1)
-    |> GRPC.Stream.from()
-    |> GRPC.Stream.run_with(stream)
+    |> Enum.reduce(stream, fn reply, current_stream ->
+      GRPC.Server.send_reply(current_stream, reply)
+    end)
   end
 
   defp handle_message(%Hrafnsyn.V1.StreamObservationsRequest{message: {:hello, hello}}) do

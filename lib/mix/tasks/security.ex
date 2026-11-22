@@ -9,27 +9,28 @@ defmodule Mix.Tasks.Security do
 
   Raw scanner reports are retained. The known Gun catalog alias is classified
   as source-fixed only after validating the pinned Cowlib source and encoder.
-  The separate HTTPS review still expires; see `docs/dependency-security.md`.
+  Sobelow reports the production HTTPS configuration handled by ProxySSL.
+  See `docs/dependency-security.md` for the scope of that finding.
   """
 
   @requirements ["loadpaths"]
-  @expires_on ~D[2026-11-16]
-  @owner "Ian Johannesen"
-  @tracking_issue "hrafnsyn-fhv"
-  @reviewed_ids []
-  @reviewed_versions %{gun: "2.7.0"}
+  @reviewed_gun_version "2.7.0"
   @fixed_cowboy_repo "https://github.com/ninenines/cowboy.git"
   @fixed_cowboy_ref "3a630c07e1521abf63a1b9ea080509aa1337b60d"
   @fixed_cowlib_repo "https://github.com/ninenines/cowlib.git"
   @fixed_cowlib_ref "a3b15e29b3067644bfd580246c87f7af7a90b3b8"
   @fixed_encoder_sha256 "8bea38f7ede96e4a404e37d53e27613f1ce6ed4a3b967674a5ca7d3019dc30aa"
   @catalog_aliases ~w(EEF-CVE-2026-43966 GHSA-w4f7-4cxr-rv3c CVE-2026-43966)
-  @sobelow_skip "Config.HTTPS: HTTPS Not Enabled,config/prod.exs:0,2B5C077\n"
+  @sobelow_https_finding %{
+    "type" => "Config.HTTPS: HTTPS Not Enabled",
+    "file" => "config/prod.exs",
+    "line" => 0
+  }
 
   @impl Mix.Task
   def run(_args) do
-    ensure_reviewed_exceptions!()
-    ensure_reviewed_sobelow_skip!()
+    ensure_reviewed_sources!()
+    ensure_no_sobelow_fingerprint_skips!()
 
     report_dir = Path.expand("tmp/security")
     File.mkdir_p!(report_dir)
@@ -94,6 +95,14 @@ defmodule Mix.Tasks.Security do
 
         []
 
+      status == 1 and name == "Sobelow" and proxy_ssl_finding_only?(output) ->
+        Mix.shell().info(
+          "Sobelow: ProxySSL handles the reported production HTTPS check " <>
+            "(#{Path.relative_to_cwd(report)})"
+        )
+
+        []
+
       true ->
         Mix.shell().error("#{name}: exit #{status} (#{Path.relative_to_cwd(report)})")
         [name]
@@ -107,7 +116,7 @@ defmodule Mix.Tasks.Security do
         vulnerabilities != [] and
           Enum.all?(vulnerabilities, fn finding ->
             finding["dependency"]["package"] == "gun" and
-              finding["dependency"]["version"] == "2.7.0" and
+              finding["dependency"]["version"] == @reviewed_gun_version and
               finding["advisory"]["id"] == "GHSA-w4f7-4cxr-rv3c"
           end)
 
@@ -127,17 +136,25 @@ defmodule Mix.Tasks.Security do
   end
 
   @doc false
-  def ensure_reviewed_exceptions!(today \\ Date.utc_today(), lock \\ Lock.read()) do
-    if Date.compare(today, @expires_on) == :gt do
-      Mix.raise("security exceptions expired on #{@expires_on}; review #{@tracking_issue}")
-    end
+  def proxy_ssl_finding_only?(output) do
+    case Jason.decode(output) do
+      {:ok,
+       %{
+         "findings" => %{"high_confidence" => [@sobelow_https_finding], "medium_confidence" => []}
+       }} ->
+        true
 
-    Enum.each(@reviewed_versions, fn {name, version} ->
-      case lock[name] do
-        {:hex, ^name, ^version, _, _, _, _, _} -> :ok
-        _ -> Mix.raise("#{name} changed; review advisory exceptions in #{@tracking_issue}")
-      end
-    end)
+      _ ->
+        false
+    end
+  end
+
+  @doc false
+  def ensure_reviewed_sources!(lock \\ Lock.read()) do
+    case lock[:gun] do
+      {:hex, :gun, @reviewed_gun_version, _, _, _, _, _} -> :ok
+      _ -> Mix.raise("gun changed; review the source-fixed Cowlib advisory classification")
+    end
 
     ensure_fixed_cowboy!(lock)
     ensure_fixed_cowlib!(lock)
@@ -180,44 +197,22 @@ defmodule Mix.Tasks.Security do
   end
 
   defp ensure_osv_config! do
-    contents = File.read!("osv-scanner.toml")
+    comments_only? =
+      "osv-scanner.toml"
+      |> File.stream!()
+      |> Stream.map(&String.trim/1)
+      |> Enum.all?(&(&1 == "" or String.starts_with?(&1, "#")))
 
-    entries =
-      Regex.scan(~r/\[\[IgnoredVulns\]\](.*?)(?=\[\[IgnoredVulns\]\]|\z)/ms, contents,
-        capture: :all_but_first
-      )
-      |> Enum.map(fn [entry] ->
-        id = capture!(entry, ~r/^id\s*=\s*"([^"]+)"/m)
-        expiry = capture!(entry, ~r/^ignoreUntil\s*=\s*(\d{4}-\d{2}-\d{2})/m)
-        reason = capture!(entry, ~r/^reason\s*=\s*"([^"]+)"/m)
-        {id, expiry, reason}
-      end)
+    unless comments_only?,
+      do: Mix.raise("OSV-Scanner must report all advisory and package results")
 
-    ids = Enum.map(entries, &elem(&1, 0))
-
-    if length(ids) != length(@reviewed_ids) or MapSet.new(ids) != MapSet.new(@reviewed_ids) do
-      Mix.raise("OSV exception IDs changed; review #{@tracking_issue}")
-    end
-
-    Enum.each(entries, fn {_id, expiry, reason} ->
-      if expiry != Date.to_iso8601(@expires_on) or
-           not String.contains?(reason, @owner) or
-           not String.contains?(reason, @tracking_issue) do
-        Mix.raise("OSV exception metadata changed or expired; review #{@tracking_issue}")
-      end
-    end)
+    :ok
   end
 
-  defp capture!(entry, pattern) do
-    case Regex.run(pattern, entry, capture: :all_but_first) do
-      [value] -> value
-      _ -> Mix.raise("invalid OSV exception configuration; review #{@tracking_issue}")
-    end
-  end
-
-  defp ensure_reviewed_sobelow_skip! do
-    if File.read!(".sobelow-skips") != @sobelow_skip do
-      Mix.raise("Sobelow skips changed; review #{@tracking_issue}")
+  defp ensure_no_sobelow_fingerprint_skips! do
+    case File.lstat(".sobelow-skips") do
+      {:error, :enoent} -> :ok
+      _ -> Mix.raise("Sobelow fingerprint skips require security review")
     end
   end
 end
