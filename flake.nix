@@ -8,6 +8,7 @@
     (flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
+        mobile = import ./nix/mobile.nix { inherit pkgs; };
 
         esbuild = pkgs.esbuild;
         tailwindcss = pkgs.tailwindcss_4;
@@ -230,7 +231,7 @@ EOF
           pname = "hrafnsyn-mix-deps";
           version = "0.1.0";
           src = ./.;
-          sha256 = "sha256-HV3hQKdm91dab1yPq/3Qnv9Uhc3ib+3jXCUBMPy+yXw=";
+          sha256 = "sha256-UApDFdMBxTsqmUBUbdh8gwhf6j740QnA0VeW/7xJTqU=";
         };
 
         aircraftDb = pkgs.runCommand "hrafnsyn-aircraft-db" {
@@ -292,6 +293,8 @@ EOF
         packages."aircraft-db" = aircraftDb;
         packages.aircraftDb = aircraftDb;
 
+        devShells.mobile = mobile.shell;
+
         devShells.default = pkgs.mkShell {
           RTK_TELEMETRY_DISABLED = "1";
 
@@ -346,9 +349,11 @@ EOF
           '';
         };
 
-        apps.default = {
-          type = "app";
-          program = "${self.packages.${system}.default}/bin/hrafnsyn";
+        apps = mobile.apps // {
+          default = {
+            type = "app";
+            program = "${self.packages.${system}.default}/bin/hrafnsyn";
+          };
         };
       }))
     // {

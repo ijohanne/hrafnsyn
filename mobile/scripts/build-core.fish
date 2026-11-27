@@ -1,13 +1,18 @@
 #!/usr/bin/env fish
 # Run from the repository root inside `nix develop`.
 set -l repo (path resolve (path dirname (status filename))/../..)
+if not set -q HRAFNSYN_MOBILE_SHELL
+    cd "$repo"; or exit 1
+    exec nix develop "$repo#mobile" -c fish "$repo/mobile/scripts/build-core.fish" $argv
+end
 set -l mobile "$repo/mobile"
 set -gx RUSTUP_HOME "$mobile/.toolchains/rustup"
 set -l toolchain "$RUSTUP_HOME/toolchains/stable-aarch64-apple-darwin/bin"
 if not test -x "$toolchain/cargo"
-    nix shell nixpkgs#rustup -c rustup toolchain install stable --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim
+    rustup toolchain install stable --profile minimal
     or exit 1
 end
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim --toolchain stable; or exit 1
 # Apple's tools must precede Nix's SDK shims for iOS cross-compilation.
 set -gx PATH "$toolchain" /usr/bin /bin $PATH
 set -e SDKROOT
@@ -34,4 +39,4 @@ mkdir -p "$mobile/ios/Frameworks"
     -library target/aarch64-apple-ios-sim/release/libhrafnsyn_mobile.a -headers ../ios/Generated \
     -output "$framework"
 or exit 1
-nix shell nixpkgs#xcodegen -c xcodegen generate --spec "$mobile/ios/project.yml"
+xcodegen generate --spec "$mobile/ios/project.yml"

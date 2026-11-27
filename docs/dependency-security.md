@@ -1,8 +1,64 @@
 # Dependency Security Review
 
 This note records the dependency reviews through November 2026. The latest
-review is `hrafnsyn-6du`; older sections preserve the evidence from previous
+review is `hrafnsyn-nen`; older sections preserve the evidence from previous
 reviews. The narrow local gate classifications are described at the end.
+
+## November 27, 2026 compatible dependency refresh
+
+`hrafnsyn-nen` refreshes the versions allowed by the current requirements while
+adding Nix mobile build entry points. The reviewed Cowboy/Cowlib source pins and
+Gun version remain unchanged; no requirement or security classification was
+broadened. The resolved Hex changes are:
+
+| Package | Previous | Updated |
+| --- | --- | --- |
+| bandit | 1.14.1 | 1.15.0 |
+| db_connection | 2.10.2 | 2.10.3 |
+| finch | 0.24.0 | 0.25.0 |
+| fine | 0.1.6 | 0.2.0 |
+| joken | 2.7.0 | 2.8.0 |
+| lazy_html | 0.1.13 | 0.1.16 |
+| nimble_options | 1.1.1 | 1.2.0 |
+| nimble_pool | 1.1.0 | 1.2.0 |
+| postgrex | 0.22.4 | 0.23.0 |
+| ranch | 2.3.0 | 2.4.0 |
+| telemetry | 1.4.2 | 1.4.3 |
+| websock_adapter | 0.6.0 | 0.7.2 |
+
+DBConnection 2.10.3 removes the stream-enumeration MFA behavior reported by
+[CVE-2026-133555](https://github.com/elixir-ecto/db_connection/security/advisories/GHSA-gmmq-fw75-wq46).
+The upstream advisory requires an application to construct and enumerate an
+attacker-controlled struct; the package alone does not expose such an endpoint.
+The update clears the fresh OSV finding without an advisory exception.
+
+Packaged changelogs and full Hex diffs were captured before/after the update.
+Finch 0.25 uses an idle HTTP/2 receive timeout and adds a separate total request
+timeout; it requires NimblePool 1.2. Postgrex 0.23 adds channel-binding support
+and connection/type fixes. LazyHTML's update includes its matching Fine 0.2
+native interface and fixes invalid-selector crashes. The project compiles with
+warnings as errors, all 253 tests pass, and `mix security` passes.
+
+The Mode B audit scans both old and new tarballs with all eight native rules.
+Its only new BLOCK was rule 6 for `nimble_options` 1.2.0:
+`josevalim` → `whatyouhide`. The new publisher is a current
+[Hex owner](https://hex.pm/api/packages/nimble_options) and tagged the
+[upstream v1.2.0 release](https://github.com/dashbitco/nimble_options/releases/tag/v1.2.0).
+The annotated tag `deb3a09c69d84278c128d462964a9d039263fd64` is unsigned;
+GitHub does not verify it. The package diff contains validation/redaction changes
+and fixes, with an Elixir 1.15 minimum. The user explicitly approved exactly
+`nimble_options` 1.2.0 for production on November 27; `hex_vet.exs` records that
+decision. The full precommit gate and Nix release build also passed.
+
+YARA's three matches were inspected: Bandit's changelog contains a curl mention
+and an HTTP example; Ranch's build helper contains curl and an unrelated PropEr
+homepage; Joken contains an existing documentation-only sample PEM key. The
+Joken base64 signal remains INFO through old/new differential comparison.
+Semgrep was invoked but could not parse Elixir because its optional language
+plugin is absent; this is recorded as unavailable, not a clean scan. Native
+Elixir AST checks did run. Full evidence is under ignored
+`tmp/mobile-deps-refresh/` and `.claude/deps-update/2026-11-27/`, with the current
+lock hash in `.claude/deps-audit/last-run.json` and command trace alongside it.
 
 ## November 6, 2026 gRPC follow-up
 

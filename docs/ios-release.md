@@ -97,12 +97,20 @@ and [capability API](https://developer.apple.com/documentation/appstoreconnectap
 From the repository:
 
 ```fish
-fish mobile/scripts/release-ios.fish
+nix run .#ios-release
 ```
 
-From another directory, use the script's absolute path. It enters this
-repository's Nix developer shell automatically. An alternate private JSON file
-can be selected with `--config /absolute/path/release.json`.
+This enters the dedicated mobile Nix shell and runs the existing release
+workflow against the writable checkout. It **publishes** after successful signing
+and verification; use `nix run .#ios` for a Simulator build without publication.
+An alternate private JSON file can be selected with
+`nix run .#ios-release -- --config /absolute/path/release.json`.
+
+The original `fish mobile/scripts/release-ios.fish` command remains supported and
+enters the same shell. From another directory, use that script's absolute path.
+Both entry points keep private configuration, rotated tokens, UDIDs and signing
+assets outside the Nix store. See [mobile commands](../mobile/README.md) for the
+host prerequisites and the boundary between Nix tools and local SDKs.
 
 The command reads only **your own collected invitations** from the configured
 server. It also includes entries in `mobile/signing/devices.txt`, when present:
