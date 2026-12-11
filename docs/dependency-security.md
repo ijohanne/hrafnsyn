@@ -1,8 +1,37 @@
 # Dependency Security Review
 
-This note records the dependency reviews through November 2026. The latest
-review is `hrafnsyn-nen`; older sections preserve the evidence from previous
-reviews. The narrow local gate classifications are described at the end.
+This note records the dependency reviews through December 2026. The latest
+review is `hrafnsyn-0qd`. The narrow local gate classifications are described
+at the end.
+
+## December 11, 2026 HTTP and audit dependency update
+
+| Package | Previous | Updated | Advisories |
+| --- | --- | --- | --- |
+| Phoenix | 1.8.17 | 1.8.18 | [CVE-2026-121807](https://github.com/phoenixframework/phoenix/security/advisories/GHSA-mp48-9ff3-7rrv) |
+| Phoenix LiveView | 1.2.15 | 1.2.16 | [CVE-2026-144442](https://github.com/phoenixframework/phoenix_live_view/security/advisories/GHSA-j3px-pm98-mpw3) |
+| Plug | 1.20.4 | 1.20.5 | [CVE-2026-130409 and CVE-2026-135639](https://github.com/elixir-plug/plug/blob/v1.20.5/CHANGELOG.md) |
+| yaml_elixir | 2.12.2 | 2.13.0 | [CVE-2026-140436](https://github.com/KamilLelonek/yaml-elixir/security/advisories/GHSA-598v-rvxm-fcp8) |
+
+Phoenix fixes excessive memory use decoding messages on the public `/live`
+socket. Plug caps query parameter counts, bounds memory use in JSON decoding,
+and limits headers in each multipart part. LiveView validates dynamic tag
+names and Hrafnsyn has no `dynamic_tag/1` calls. `yaml_elixir` limits alias
+expansion in the YAML parser used by the local MixAudit tool.
+
+The focused LiveView, session, HTTPS and mobile upload suite passed all 50
+tests. `mix precommit` passed warnings-as-errors compilation, formatting,
+strict Credo, the security gate, and all 253 tests. The baseline OSV scan
+reported Phoenix, LiveView and `yaml_elixir`. The final scan passed with 73
+lockfile entries. The upstream Plug release carries both Plug fixes.
+
+The Hex tarball audit found no new blocks or warnings in the four updated
+packages. Hex records the same Phoenix and LiveView release-workflow actor
+before and after the updates. Plug and `yaml_elixir` retain their publishers.
+YARA's two base64 matches were present in the earlier Phoenix package. Semgrep
+could not scan Elixir source because its optional parser was unavailable.
+The native Elixir source checks completed. Reports are in the ignored
+`tmp/security/20261211T103454Z/` directory.
 
 ## November 27, 2026 compatible dependency refresh
 

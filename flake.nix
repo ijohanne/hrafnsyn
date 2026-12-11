@@ -231,7 +231,7 @@ EOF
           pname = "hrafnsyn-mix-deps";
           version = "0.1.0";
           src = ./.;
-          sha256 = "sha256-UApDFdMBxTsqmUBUbdh8gwhf6j740QnA0VeW/7xJTqU=";
+          sha256 = "sha256-WF9vH+/hS4LDUuPTC5zE8gyuQ5+5/iwsNc+U/wcl0es=";
         };
 
         aircraftDb = pkgs.runCommand "hrafnsyn-aircraft-db" {
