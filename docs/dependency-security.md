@@ -1,8 +1,30 @@
 # Dependency Security Review
 
 This note records the dependency reviews through December 2026. The latest
-review is `hrafnsyn-0qd`. The narrow local gate classifications are described
+review is `hrafnsyn-1d1`. The narrow local gate classifications are described
 at the end.
+
+## December 14, 2026 gRPC runtime and IPA metadata
+
+The public gRPC service decodes Protobuf messages before handling auth calls.
+The application nixpkgs pin brings OTP 29.1.1 to [29.2](https://www.erlang.org/patches/OTP-29.2)
+for [CVE-2026-125415](https://cna.erlef.org/cves/CVE-2026-125415.html).
+
+Authenticated IPA uploads can contain XML or binary property lists. Expat
+2.11.0 remains affected by CVE-2026-137992 and CVE-2026-141595. The reader
+now rejects internal DTD subsets before processing their declarations.
+Apple's external plist doctype remains valid without loading the external
+resource. The binary reader and the size and time limits are unchanged.
+
+| Dependency | Upgrade | Addressed advisories |
+| --- | --- | --- |
+| [Decimal](https://hex.pm/packages/decimal/advisories) | 3.2.0 → 3.2.1 | CVE-2026-137152 |
+| [HPAX](https://hex.pm/packages/hpax/advisories) | 1.1.0 → 1.1.1 | CVE-2026-129527, CVE-2026-139970, CVE-2026-144493 |
+| [Mint](https://hex.pm/packages/mint/advisories) | 1.11.0 → 1.12.0 | CVE-2026-134902, CVE-2026-140329, CVE-2026-142018, CVE-2026-143856, CVE-2026-144881, CVE-2026-144982 |
+
+The eight native package checks and YARA found no issues. Hex records the
+same actor, `ericmj`, via the new release workflows for all three packages.
+Semgrep could not run the optional Elixir parser.
 
 ## December 11, 2026 HTTP and audit dependency update
 

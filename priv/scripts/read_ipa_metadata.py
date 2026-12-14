@@ -11,6 +11,7 @@ import struct
 import sys
 import unicodedata
 import zipfile
+from xml.parsers import expat
 
 MAX_IPA = 250 * 1024 * 1024
 MAX_DIRECTORY = 16 * 1024 * 1024
@@ -136,6 +137,20 @@ def reject_timeout(_signum, _frame):
     raise TimeoutError("metadata timeout")
 
 
+def check_doctype(_name, _system_id, _public_id, has_internal_subset):
+    if has_internal_subset:
+        raise ValueError("internal plist DTD")
+
+
+def read_xml_metadata(data):
+    # Expat recognizes the XML encoding and calls us before reading declarations.
+    # Leave external entity resolution disabled for Apple's public plist doctype.
+    parser = expat.ParserCreate()
+    parser.StartDoctypeDeclHandler = check_doctype
+    parser.Parse(data, True)
+    return plistlib.loads(data)
+
+
 def check_directory(source):
     """Bound the central directory before ZipFile allocates its entry objects."""
     source.seek(0, os.SEEK_END)
@@ -189,7 +204,7 @@ def read(path):
                 data = stream.read(MAX_PLIST + 1)
             if len(data) > MAX_PLIST:
                 raise ValueError("oversized plist")
-    values = BinaryMetadata(data).read() if data.startswith(b"bplist") else plistlib.loads(data)
+    values = BinaryMetadata(data).read() if data.startswith(b"bplist") else read_xml_metadata(data)
     if not isinstance(values, dict):
         raise ValueError("invalid plist")
     bundle = text(values.get("CFBundleIdentifier"), 255)
@@ -211,8 +226,8 @@ def main():
         result = read(sys.argv[1])
         print(json.dumps(result, ensure_ascii=True))
         return 0
-    except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError,
-            RuntimeError, zipfile.BadZipFile, EOFError, struct.error):
+    except (OSError, ValueError, LookupError, TypeError, OverflowError, RecursionError,
+            RuntimeError, zipfile.BadZipFile, EOFError, struct.error, expat.ExpatError):
         # No paths, archive metadata, identifiers, or exception bodies in logs.
         return 2
     finally:

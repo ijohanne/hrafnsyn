@@ -15,7 +15,13 @@ defmodule Hrafnsyn.MobileBuilds.MetadataTest do
   end
 
   test "reads binary and XML Info.plist metadata without extracting the app", %{root: root} do
-    for plist <- [@binary_plist, xml()] do
+    apple_plist = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+    #{xml()}
+    """
+
+    for plist <- [@binary_plist, xml(), apple_plist] do
       path = ipa(root, [{~c"Payload/Fixture.app/Info.plist", plist}])
 
       assert {:ok,
@@ -27,6 +33,19 @@ defmodule Hrafnsyn.MobileBuilds.MetadataTest do
     end
 
     assert Enum.all?(File.ls!(root), &String.ends_with?(&1, ".ipa"))
+  end
+
+  test "rejects internal DTD subsets in UTF-8 and UTF-16 plists", %{root: root} do
+    declaration = ~s(<?xml version="1.0"?>)
+
+    for subset <- ["", "<!ATTLIST plist version CDATA #IMPLIED>"] do
+      document = declaration <> "<!DOCTYPE plist [#{subset}]>" <> xml()
+      utf16 = <<0xFE, 0xFF>> <> :unicode.characters_to_binary(document, :utf8, :utf16)
+
+      for plist <- [document, utf16] do
+        assert {:error, :invalid_ipa} = Metadata.read(ipa(root, [{info(), plist}]))
+      end
+    end
   end
 
   test "falls back to bundle name then identifier when display name is absent", %{root: root} do
