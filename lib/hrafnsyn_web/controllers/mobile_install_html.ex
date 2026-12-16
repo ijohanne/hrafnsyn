@@ -27,8 +27,7 @@ defmodule HrafnsynWeb.MobileInstallHTML do
             </a>
             <p class="device-help device-signing-note">
               This link expires after {@expires_in_minutes} minutes.
-              <a href={~p"/users/devices/install"}>Refresh the install link</a>
-              if needed.
+              <a href={~p"/users/devices/install"}>Refresh the install link</a> if needed.
             </p>
           </li>
           <li>
